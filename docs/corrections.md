@@ -9,6 +9,16 @@
 
 ## 3. Corrections appliquées
 
+### [2026-12-07] `serde_json` 1.0.157, `pin-project-lite` et `sha2` retirées : l'audit rougissait `master` et #212
+
+| | |
+| --- | --- |
+| **Constat** | sur #212 (Dependabot : `jiff`, `fs4`, `sha2`), le job *Rust coverage and audit* échoue sur une crate retirée qui n'est dans aucune des trois mises à jour ; l'audit hebdomadaire de `master` est rouge depuis le 2026-11-30, et celui du 2026-12-07 relève en plus deux vulnérabilités |
+| **Cause** | `cargo deny` refuse les versions retirées (*yanked*) : `pin-project-lite` 0.2.17 (tirée par `zbus`, `futures`, `tracing` via Slint) et `sha2` 0.11.1. `cargo audit` refuse `serde_json` 1.0.154 : RUSTSEC-2026-0649 (`RawValue` désérialisé depuis une `Map` sans validation) et RUSTSEC-2026-0650 (débordement de pile sur une entrée non fiable), corrigés en 1.0.157. Avis parus après l'audit vert du 2026-11-23 ; la base n'est pas épinglée, à dessein |
+| **Fichiers** | `Cargo.lock` (`cargo update -p serde_json -p pin-project-lite -p sha2` : 1.0.157, 0.2.19, 0.11.3, rien d'autre) ; plancher `serde_json = "1.0.157"` dans les `Cargo.toml` de `superview-app`, `superview-core` et `superview-harness`, pour qu'aucun lockfile ne redescende sous le correctif ; `docs/corrections.md` |
+| **PR** | fix/yanked-and-serde-json |
+| **Vérification** | `cargo deny check advisories bans licenses sources` vert, `scripts/check.sh` vert (725 tests, ffmpeg requis, aucun saut) ; `cargo audit` n'est pas installé sur ce poste : c'est le job *Rust coverage and audit* de la PR qui dit les avis levés, puis #212 une fois rebasée |
+
 ### [2026-11-23] `url` 2.5.9 : RUSTSEC-2026-0592 rougissait toutes les PR
 
 | | |
