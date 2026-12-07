@@ -33,7 +33,7 @@ and compare them with the code:
 | `superview.yaml` key or default | *Configuration* in both READMEs; `docs/contrats.md` (*Contrat de configuration*) |
 | Resolve plugin | *DaVinci Resolve plugin* in both READMEs; `docs/hardware-support.md` (*The DaVinci Resolve plugin*); `docs/architecture.md` (`superview-ofx`); `docs/tests-manuels.md` |
 | New module, crate or moved file | `docs/architecture.md`; *Project Structure* in both READMEs; `AGENTS.md` where it names it |
-| Packaging, release workflow, CI | `RELEASING.md`; *Download and install* in both READMEs; the release rows of `AGENTS.md`; `.claude/skills/publier/SKILL.md` |
+| Packaging, release workflow, CI | `RELEASING.md`; *Download and install* in both READMEs; the release rows of `AGENTS.md`; `.claude/skills/publier/SKILL.md`; a new workflow trigger also goes into the repository's Actions policy (DEC-75, `CONTRIBUTING.md` § Merging) |
 | Verification recipe, script, hook, environment variable | `AGENTS.md` (*Verifying a change*); `docs/environnement.md`; `.claude/skills/verify/SKILL.md`; *Build & Test* in both READMEs; `CLAUDE.md` for `.claude/` |
 | A choice that looks like a defect | `docs/decisions.md` (new entry and index row, or *Remplacée* / *amendée* on the old one); the table of `AGENTS.md` if it is structural |
 | A trap that cost time | `docs/lecons.md` (entry) and `docs/pieges-par-domaine.md` (short rule, in its domain) |

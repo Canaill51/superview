@@ -101,6 +101,15 @@ unlabelled pull request stays where it is: you still decide *when* something
 lands, you no longer decide *how*. If the label produced no comment, remove it
 and put it back -- a label already present fires nothing.
 
+The workflow runs on `pull_request_target`, which GitHub blocks by default on a
+public repository since December 2026. A repository Actions policy, *Settings →
+Actions → Policies → Allowed workflow events*, allows it together with the four
+other events the workflows here use: `pull_request`, `push`, `workflow_dispatch`
+and `schedule`. It is an allow-list: **a workflow given any other trigger does
+not start** -- it ends in *startup failure*, with no job and no log, and only the
+run's web page says why. Add the event to the policy in the same pull request
+that adds the trigger (DEC-75).
+
 From a terminal, label through the REST endpoint, not `gh pr edit`:
 
 ```bash
