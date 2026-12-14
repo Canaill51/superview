@@ -14,7 +14,7 @@ Le détail est dans chaque section ; ici, la liste de ce qui reste inconnu.
 - **Plugin Resolve, matière absente** : *Un-squeeze* sur une vraie vidéo SuperView de GoPro ; *Center crop with no
   resizing* avec une source plus grande que la timeline.
 - **Application, matériel absent** : encodeurs AMD (AMF) et QSV.
-- **Application, à passer** : le repli faute de mémoire vidéo et la reprise sans redémarrage (DEC-76, section *Matériel*).
+- **Application** : la variante Diagnostic du repli faute de mémoire vidéo (balayage 256x256 sous ~135 Mio libres, DEC-76, section *Matériel*) ; le reste de ce test est passé le 2026-12-14.
 - **Sélecteurs de fichiers sous Linux** : portail lent ou sans backend, Linux sans portail ni zenity ni kdialog.
 - **Lien d'installation dans le navigateur** : en suspend tant que ce code ne change pas.
 
@@ -118,7 +118,12 @@ Préparer un clip : `ffmpeg -f lavfi -i testsrc2=size=1440x1080:rate=30 -f lavfi
       vert sans matériel ne prouve rien. Passé le 2026-10-20 sous le masque Nvidia décrit
       ci-dessus, avec `--nocapture` : la sortie dit « using h264_vaapi », donc il a bien tourné.
 
-- [ ] **Repli faute de mémoire vidéo, et reprise sans redémarrage** (DEC-76, carte NVIDIA) :
+- [x] **Repli faute de mémoire vidéo, et reprise sans redémarrage** (DEC-76, carte NVIDIA).
+      **Passé le 2026-12-14** par l'utilisateur, sur le binaire `cargo build --release` de la branche
+      `fix/nvenc-vram-fallback` (Ubuntu, RTX 4070 12 Gio, ffmpeg 8.0.1 du poste) : les étapes 1 à 3
+      se sont déroulées exactement comme décrit — ligne ambre avec les mots d'ffmpeg carte pleine,
+      retour au chemin `hevc_nvenc` + CUDA après libération et deux bascules d'*un-squeeze*, sans
+      redémarrage. **L'étape 4 (variante Diagnostic) reste à confirmer.** Le procédé :
       1. Lancer l'occupeur ci-dessous pour ne laisser qu'environ **1 Gio** libre
          (`./occupe-vram 1000`), puis la fenêtre, et choisir un 4:3 4K 10 bits.
       2. Attendu : la ligne « Hardware: » **en ambre**, `planned CPU encode (libx265) + CPU decode

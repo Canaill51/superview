@@ -15,7 +15,8 @@ le plugin sous Linux (#201, DEC-69 amendée), les DLL GPU depuis System32 et les
 ([archives/plan-alignement-otb.md](archives/plan-alignement-otb.md)). Reste à installer à la main l'archive Linux
 publiée. Le plugin attend du matériel pour Studio sous Windows et AMD. Une version suivante seulement sur demande,
 par `/publier` (DEC-42). **En cours (2026-12-14)** : le repli NVENC faute de mémoire vidéo, pistes (1) et (3) faites
-(DEC-76, L-125) ; la piste (2), resonder sans `-hwaccel cuda` avant de lâcher l'encodeur matériel, reste à faire.
+(DEC-76, L-125) et **vérifiées à la main** sur la RTX 4070 ; la piste (2), resonder sans `-hwaccel cuda` avant de
+lâcher l'encodeur matériel, reste à faire.
 
 ## Comment s'en servir
 
@@ -58,7 +59,8 @@ VRAM, décodage CPU + `hevc_nvenc` 28 i/s pour 1 347 Mio. Quand l'encodeur maté
 la sonde se replie directement sur le processeur (facteur 10) alors que `encode::cascade` possède déjà le palier
 intermédiaire. **À faire** : resonder sans `-hwaccel cuda` avant de lâcher l'encodeur matériel. Vaut les 25 %
 d'écart entre les deux chemins matériels, pas le facteur 10 — d'où son rang après (1) et (3), faites (DEC-76).
-À vérifier à la main sur la machine à GPU : une conversion 4K carte pleine, puis libérée.
+Le repli et la reprise sans redémarrage ont été vérifiés à la main le 2026-12-14
+([tests-manuels.md](tests-manuels.md)) ; seule la variante Diagnostic du même test reste à confirmer.
 
 ### Application — tests manuels en suspens
 
