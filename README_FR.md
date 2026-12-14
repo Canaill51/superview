@@ -414,6 +414,10 @@ Une clé que Superview ne connaît pas, ou un `min_bitrate` supérieur à
 le journal nomme la clé ou les deux valeurs, et les valeurs par défaut internes
 s'appliquent à la place.
 
+Un nombre s'écrit sans guillemets, comme ci-dessus : `min_bitrate: "102400"` est une
+chaîne, qu'une clé numérique refuse en la nommant. Écrire `!!int "102400"` pour
+désigner le nombre.
+
 La configuration vient du fichier et des valeurs par défaut internes, rien d'autre :
 aucune variable `SUPERVIEW_*` ne surcharge un réglage.
 

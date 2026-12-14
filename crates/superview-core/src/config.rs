@@ -6,7 +6,7 @@
 //! still sits on `unsafe-libyaml`, a c2rust translation of libyaml that RustSec
 //! flags as unmaintained (RUSTSEC-2024-0449, which names `serde_yaml_ng`). The
 //! RustSec database has no entry for `serde-saphyr`, `granit-parser` or `dunce`
-//! (checked 2026-10-15). `serde-saphyr` 2.0.0 is safe Rust, MIT OR Apache-2.0,
+//! (checked 2026-10-15). `serde-saphyr` 3.0.0 is safe Rust, MIT OR Apache-2.0,
 //! and refuses unknown fields (through serde's `deny_unknown_fields`, with an
 //! error naming the key) and duplicate keys.
 //!
@@ -21,10 +21,14 @@
 //!
 //! # Differences from v0.2.9's strict decoder (yaml.v3), on purpose
 //!
-//! * A quoted number (`min_bitrate: "5"`) is accepted; yaml.v3 refused it.
 //! * Several documents in one file (`---`) are refused; v0.2.9 read the first only.
 //! * A decimal in an integer field (`1e6`, `1.5`) is refused; yaml.v3 took
 //!   `1e6` and silently truncated `1.5` to 1, which was a defect.
+//!
+//! A quoted number (`min_bitrate: "5"`) was accepted until `serde-saphyr` 3.0,
+//! which reads a quoted scalar as a string: an integer field refuses it, as
+//! yaml.v3 did, and `!!int "5"` is the way to say otherwise. That is one
+//! difference fewer from v0.2.9, so the list above lost a line.
 //!
 //! The file is decoded by hand (UTF-8, UTF-8 with BOM, UTF-16 LE/BE with BOM,
 //! as yaml.v3 did) rather than through `serde_saphyr::from_reader`.

@@ -84,8 +84,20 @@ fn duplicate_key_and_wrong_type_are_errors() {
 fn decimals_in_integer_fields_are_refused() {
     assert!(load_str("min_bitrate: 1e6\n").is_err());
     assert!(load_str("min_bitrate: 1.5\n").is_err());
-    assert!(load_str("min_bitrate: \"5\"\n").is_ok());
     assert!(load_str("min_bitrate: 5\n---\nlog_level: x\n").is_err());
+}
+
+// serde-saphyr 3.0 reads a quoted scalar as a string, so an integer field
+// refuses it, as yaml.v3 did; `!!int` is the way to say otherwise. The error
+// has to name the key, or the reader cannot find the line to fix.
+#[test]
+fn a_quoted_number_is_refused_in_an_integer_field() {
+    let err = load_str("min_bitrate: \"5\"\n").unwrap_err().to_string();
+    assert!(err.contains("min_bitrate"), "error without the key: {err}");
+    assert_eq!(
+        load_str("min_bitrate: !!int \"5\"\n").unwrap().min_bitrate,
+        5
+    );
 }
 
 fn load_bytes(bytes: &[u8]) -> Result<Config, Error> {
