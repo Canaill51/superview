@@ -9,6 +9,16 @@
 
 ## 3. Corrections appliquées
 
+### [2026-12-14] `owned_ttf_parser` et `serde` retirées : l'audit rougissait `master` et #216
+
+| | |
+| --- | --- |
+| **Constat** | sur #216 (Dependabot : `serde` 1.0.230, `jiff` 1.1.1), le job *Rust coverage and audit* échoue sur `owned_ttf_parser` 0.25.1, qui n'est dans aucune des deux mises à jour ; `master` est rouge pour la même raison depuis le yank, postérieur à son dernier audit vert du 2026-12-07 |
+| **Cause** | `cargo deny` refuse les versions retirées (*yanked*) : `owned_ttf_parser` 0.25.0 et 0.25.1 (tirée par `slint` → `winit` → `sctk-adwaita` → `ab_glyph`) et `serde` 1.0.229, apportée par #214 le 2026-12-07. Monter `owned_ttf_parser` seul ne suffit pas : 0.25.2 a privatisé le champ `face` de `ttf_parser::Face` dans une version **correctif**, et `ab_glyph` 0.2.32 ne compile plus (`error[E0616]: field 'face' of struct 'PreParsedSubtables' is private`). `ab_glyph` 0.2.33, parue le 2026-12-11, s'y adapte ; `sctk-adwaita` la prend sans bouger (`ab_glyph = "^0.2"`), donc sans toucher à Slint |
+| **Fichiers** | `Cargo.lock` seul (`cargo update -p owned_ttf_parser -p ab_glyph -p serde -p jiff` : 0.25.3, 0.2.33, 1.0.230, 1.1.1, rien d'autre) ; `docs/corrections.md`. Pas de plancher dans un `Cargo.toml` : aucune de ces crates n'est une dépendance directe |
+| **PR** | deps/owned-ttf-parser |
+| **Vérification** | `cargo deny check advisories bans licenses sources` vert, `scripts/check.sh` vert avec `SUPERVIEW_REQUIRE_FFMPEG=1` ; `cargo audit` n'est pas installé sur ce poste, c'est le job *Rust coverage and audit* de la PR qui le dit, puis #216 devenue sans objet |
+
 ### [2026-12-07] `serde_json` 1.0.157, `pin-project-lite` et `sha2` retirées : l'audit rougissait `master` et #212
 
 | | |
