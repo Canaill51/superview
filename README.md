@@ -373,6 +373,9 @@ A key Superview does not know, or a `min_bitrate` above `max_bitrate`, makes the
 whole file ignored rather than half-applied: the log names the key or the two
 values, and the built-in defaults apply instead.
 
+A number is written without quotes, as above: `min_bitrate: "102400"` is a string,
+which a numeric key refuses, naming it. Write `!!int "102400"` to mean the number.
+
 The configuration comes from the file and the built-in defaults only: there is no
 `SUPERVIEW_*` override of a setting.
 

@@ -9,6 +9,16 @@
 
 ## 3. Corrections appliquées
 
+### [2026-12-14] `serde-saphyr` 3.0 : un nombre entre guillemets n'est plus un entier
+
+| | |
+| --- | --- |
+| **Constat** | sur #217 (Dependabot : `serde-saphyr` 2.2.0 → 3.0.0), les trois jobs Rust échouent sur le même test, `config::tests::decimals_in_integer_fields_are_refused` : `assertion failed: load_str("min_bitrate: \"5\"\n").is_ok()` |
+| **Cause** | changement cassant voulu de la 3.0 (annoncé dès la rc.1, issue amont #284) : « Quoted and block scalars are strings unless explicitly typed ». Un champ entier refuse donc `"5"` ; `!!int "5"` dit le contraire, et aucune option ne rétablit l'ancien comportement. Le test figeait la tolérance héritée de `serde-saphyr` 2.x, que l'en-tête de `config.rs` et DEC-43 listaient comme une **divergence voulue avec yaml.v3** : la 3.0 la supprime, donc le nouveau comportement est celui de la v0.2.9. Le `superview.yaml` livré ne met de guillemets autour d'aucun nombre (`shipped_file_still_loads` reste vert) ; seul un fichier d'utilisateur écrivant `min_bitrate: "102400"` est refusé, en nommant la clé. La 3.0 porte trois autres ruptures, sans effet ici : `!int`/`!str` → `!!int`/`!!str`, tags refusés sur les noms de champs, `underscored_numbers_as_strings: true` → `allow_numeric_underscores: false` (Superview ne passe aucune option) |
+| **Fichiers** | `crates/superview-core/Cargo.toml` (plancher `3.0.0`), `Cargo.lock` (`serde-saphyr` 3.1.0, `granit-parser` 3.1.0) ; `config/tests.rs` : la ligne `"5"` sort de `decimals_in_integer_fields_are_refused` et devient `a_quoted_number_is_refused_in_an_integer_field`, qui vérifie que l'erreur nomme la clé et que `!!int "5"` vaut 5 ; en-tête de `config.rs` (une divergence de moins), DEC-43 amendée, les deux README (une phrase sur les guillemets), `docs/corrections.md` |
+| **PR** | deps/serde-saphyr-3 |
+| **Vérification** | `scripts/check.sh` vert avec `SUPERVIEW_REQUIRE_FFMPEG=1`. **Contre-preuve** du nouveau test : avec `serde-saphyr` 2.2.0 remis (`--precise`), il rougit sur `unwrap_err()` ; il est donc bien ce qui tient le comportement de la 3.0, et non une tautologie |
+
 ### [2026-12-14] `owned_ttf_parser` et `serde` retirées : l'audit rougissait `master` et #216
 
 | | |
