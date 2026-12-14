@@ -160,7 +160,7 @@ fn refusing_ffmpeg(ledger: &std::path::Path) -> FakeTools {
 }
 
 /// A stand-in that answers with the line an RTX 4070 gave on 2026-12-14 when it had under
-/// 2.3 GiB of video memory free (DEC-76). It is a refusal like any other as far as ffmpeg is
+/// 1.2 GiB of video memory free (DEC-76). It is a refusal like any other as far as ffmpeg is
 /// concerned, and the difference is the whole of what the cache must notice.
 fn out_of_memory_ffmpeg(ledger: &std::path::Path) -> FakeTools {
     #[cfg(unix)]

@@ -14,6 +14,7 @@ Le détail est dans chaque section ; ici, la liste de ce qui reste inconnu.
 - **Plugin Resolve, matière absente** : *Un-squeeze* sur une vraie vidéo SuperView de GoPro ; *Center crop with no
   resizing* avec une source plus grande que la timeline.
 - **Application, matériel absent** : encodeurs AMD (AMF) et QSV.
+- **Application, à passer** : le repli faute de mémoire vidéo et la reprise sans redémarrage (DEC-76, section *Matériel*).
 - **Sélecteurs de fichiers sous Linux** : portail lent ou sans backend, Linux sans portail ni zenity ni kdialog.
 - **Lien d'installation dans le navigateur** : en suspend tant que ce code ne change pas.
 
@@ -116,6 +117,61 @@ Préparer un clip : `ffmpeg -f lavfi -i testsrc2=size=1440x1080:rate=30 -f lavfi
       (`crates/superview-core/tests/real_ffmpeg.rs`). Il saute en silence sans GPU : un
       vert sans matériel ne prouve rien. Passé le 2026-10-20 sous le masque Nvidia décrit
       ci-dessus, avec `--nocapture` : la sortie dit « using h264_vaapi », donc il a bien tourné.
+
+- [ ] **Repli faute de mémoire vidéo, et reprise sans redémarrage** (DEC-76, carte NVIDIA) :
+      1. Lancer l'occupeur ci-dessous pour ne laisser qu'environ **1 Gio** libre
+         (`./occupe-vram 1000`), puis la fenêtre, et choisir un 4:3 4K 10 bits.
+      2. Attendu : la ligne « Hardware: » **en ambre**, `planned CPU encode (libx265) + CPU decode
+         -- hevc_nvenc cannot encode 5120x2880 on this machine: … CreateInputBuffer failed: out of
+         memory (10)`. Sans le correctif, la même ligne en gris discret.
+      3. Rendre la mémoire (Entrée dans l'occupeur), puis, **sans redémarrer**, basculer le
+         commutateur *un-squeeze* deux fois : la question revient sur la même taille, donc sur la
+         même clé de cache. Attendu : la ligne repasse en gris et nomme
+         `hevc_nvenc encode + CUDA decode`. Avant le correctif, elle restait sur le repli jusqu'à
+         un redémarrage (ou un rafraîchissement du Diagnostic, qui vide le cache).
+      4. Variante Diagnostic : ne laisser que ~120 Mio libres **avant** de lancer la fenêtre — le
+         balayage de démarrage (256x256) échoue alors aussi — et vérifier que le Diagnostic dit
+         `[FAIL] hevc_nvenc: … out of memory … (short of memory, asked again when needed)` et que
+         `hevc_nvenc` **reste** dans la liste des codecs. À 120 Mio le bureau peut saccader : bref.
+      **Seuils relevés le 2026-12-14** (RTX 4070 12 Gio, ffmpeg 8.0.1 du poste) : sonde 5120x2880
+      10 bits, 1 438 Mio libres passent, 1 201 Mio refusent ; sonde 256x256, 261 Mio passent,
+      135 Mio refusent. La conversion, elle, tient 2 239 Mio en décodage CUDA.
+      **L'occupeur** (aucun toolkit CUDA requis, il passe par `dlopen` sur le pilote) :
+      `gcc -O2 -o occupe-vram occupe-vram.c -ldl`, puis `./occupe-vram [MiB_à_laisser] [secondes]`
+      (sans `secondes`, il rend la mémoire quand on appuie sur Entrée).
+      ```c
+      #include <stdio.h>
+      #include <stdlib.h>
+      #include <dlfcn.h>
+      #include <unistd.h>
+      int main(int argc, char **argv) {
+          size_t leave = (argc > 1) ? (size_t)strtoul(argv[1], NULL, 10) : 1000;
+          void *lib = dlopen("libcuda.so.1", RTLD_NOW);
+          if (!lib) { fprintf(stderr, "pilote CUDA introuvable\n"); return 1; }
+          int (*cuInit)(unsigned)              = dlsym(lib, "cuInit");
+          int (*cuDeviceGet)(int *, int)       = dlsym(lib, "cuDeviceGet");
+          int (*cuCtxCreate)(void **, unsigned, int) = dlsym(lib, "cuCtxCreate_v2");
+          int (*cuMemGetInfo)(size_t *, size_t *)    = dlsym(lib, "cuMemGetInfo_v2");
+          int (*cuMemAlloc)(unsigned long long *, size_t) = dlsym(lib, "cuMemAlloc_v2");
+          int dev; void *ctx; size_t freeb = 0, total = 0, held = 0;
+          if (cuInit(0) || cuDeviceGet(&dev, 0) || cuCtxCreate(&ctx, 0, dev)) return 1;
+          while (1) {
+              cuMemGetInfo(&freeb, &total);
+              if ((freeb >> 20) <= leave) break;
+              size_t want = ((freeb >> 20) - leave) < 256 ? (((freeb >> 20) - leave) << 20)
+                                                          : ((size_t)256 << 20);
+              unsigned long long p = 0;
+              if (want < (size_t)(8 << 20) || cuMemAlloc(&p, want)) break;
+              held += want;
+          }
+          cuMemGetInfo(&freeb, &total);
+          printf("occupe %zu MiB ; reste %zu MiB libres\n", held >> 20, freeb >> 20);
+          fflush(stdout);
+          long sec = (argc > 2) ? strtol(argv[2], NULL, 10) : 0;
+          if (sec > 0) sleep((unsigned)sec); else getchar();
+          return 0;
+      }
+      ```
 
 ## Plugin OpenFX pour DaVinci Resolve (DEC-65, DEC-66, DEC-69 : livré, archives Windows et Linux)
 

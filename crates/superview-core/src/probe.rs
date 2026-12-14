@@ -158,10 +158,11 @@ fn is_cqp_only_refusal(encoder: &str, reason: &str) -> bool {
 }
 
 /// What a driver says when the frame did not fit in memory, lowercased. Measured on
-/// 2026-12-14, an RTX 4070 asked for 5120x2880 in 10 bits with under 2.3 GiB of video
-/// memory free: `hevc_nvenc` answers "CreateInputBuffer failed: out of memory (10)". The
-/// other two are the same answer from ffmpeg's own allocator (ENOMEM) and from the drivers
-/// that spell it out.
+/// 2026-12-14, an RTX 4070 asked for 5120x2880 in 10 bits with 1.2 GiB of video memory
+/// free: `hevc_nvenc` answers "CreateInputBuffer failed: out of memory (10)", and lower
+/// still "InitializeEncoder failed: out of memory (10)" -- the same marker. The other two
+/// are the same answer from ffmpeg's own allocator (ENOMEM) and from the drivers that
+/// spell it out.
 const MEMORY_REFUSAL_MARKERS: [&str; 3] = [
     "out of memory",
     "cannot allocate memory",

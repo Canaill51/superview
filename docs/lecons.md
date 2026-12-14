@@ -1366,7 +1366,7 @@ après le commit écrit). Et ne pas citer les numéros d'un autre dépôt (`L-`,
 d'OpenTuneBox », comme DEC-72. Relancé le 2026-11-13 après `git add` : vert.
 
 ### L-125 — Un verdict mémorisé doit distinguer « ne sait pas faire » de « n'a pas pu maintenant » — 2026-12-14
-Le `ProbeCache` de `probe.rs` mémorisait tous les refus de la même façon. Sous 2,24 Gio de mémoire vidéo libre,
+Le `ProbeCache` de `probe.rs` mémorisait tous les refus de la même façon. Sous 1,2 à 1,4 Gio de mémoire vidéo libre,
 `hevc_nvenc` répond `CreateInputBuffer failed: out of memory (10)` ; le refus restait vrai pour toute la session,
 même une fois la carte libérée, et une conversion 4K tournait dix fois plus lentement sans autre explication qu'une
 ligne `WARN`. Un cache de verdicts n'est légitime que pour ce qui ne change pas : une borne du pilote, un
