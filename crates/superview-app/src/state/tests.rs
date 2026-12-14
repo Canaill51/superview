@@ -610,10 +610,10 @@ fn a_stale_verification_does_not_overwrite_a_newer_line() {
     state.hardware_status_gen = 7;
     state.view.hardware = "current".into();
 
-    state.apply_verified_hardware_line(6, "an answer for a state that is gone");
+    state.apply_verified_hardware_line(6, &plain_line("an answer for a state that is gone"));
     assert_eq!(state.view.hardware, "current");
 
-    state.apply_verified_hardware_line(7, "the answer for the current state");
+    state.apply_verified_hardware_line(7, &plain_line("the answer for the current state"));
     assert_eq!(state.view.hardware, "the answer for the current state");
 }
 
@@ -628,7 +628,7 @@ fn a_refresh_invalidates_a_verification_in_flight() {
     state.refresh_hardware_status();
     let settled = state.view.hardware.clone();
 
-    state.apply_verified_hardware_line(in_flight, "computed before the refresh");
+    state.apply_verified_hardware_line(in_flight, &plain_line("computed before the refresh"));
     assert_eq!(state.view.hardware, settled);
 }
 
@@ -884,7 +884,8 @@ fn a_verification_in_flight_cannot_overwrite_the_conversions_hardware_line() {
     let before_start = state.hardware_status_gen;
 
     state.begin_encoding();
-    state.apply_verified_hardware_line(before_start, "an answer computed before Start");
+    state
+        .apply_verified_hardware_line(before_start, &plain_line("an answer computed before Start"));
     assert_eq!(
         state.view.hardware, "Hardware: planned",
         "landed during the conversion"
@@ -892,15 +893,15 @@ fn a_verification_in_flight_cannot_overwrite_the_conversions_hardware_line() {
 
     let during = state.hardware_status_gen;
     state.complete_encoding(Ok(outcome("Hardware: encoded with libx264")), "out.mp4");
-    state.apply_verified_hardware_line(during, "late answer");
-    state.apply_verified_hardware_line(before_start, "later answer");
+    state.apply_verified_hardware_line(during, &plain_line("late answer"));
+    state.apply_verified_hardware_line(before_start, &plain_line("later answer"));
     assert_eq!(state.view.hardware, "Hardware: encoded with libx264");
 
     // And the same after a failure, which empties the line.
     let mut state = running(true);
     let during = state.hardware_status_gen;
     state.complete_encoding(Err(Error::Plain("boom".into())), "out.mp4");
-    state.apply_verified_hardware_line(during, "late answer");
+    state.apply_verified_hardware_line(during, &plain_line("late answer"));
     assert_eq!(state.view.hardware, "");
 }
 
@@ -1285,10 +1286,20 @@ fn a_state_without_a_preferences_path_saves_nothing_and_does_not_fail() {
 
 // ---- the handler the pipeline calls ----
 
+/// A verified line that describes no step back -- what every test here but the ones about
+/// the mark itself is about.
+fn plain_line(text: &str) -> HardwareLine {
+    HardwareLine {
+        text: text.to_string(),
+        stepped_back: false,
+    }
+}
+
 #[derive(Default)]
 struct Recorder {
     bars: Mutex<Vec<f64>>,
     statuses: Mutex<Vec<String>>,
+    hardware: Mutex<Vec<(String, bool)>>,
 }
 
 struct RecorderSink(Arc<Recorder>);
@@ -1296,6 +1307,13 @@ struct RecorderSink(Arc<Recorder>);
 impl ProgressSink for RecorderSink {
     fn bar(&self, fraction: f64) {
         self.0.bars.lock().unwrap().push(fraction);
+    }
+    fn hardware(&self, text: &str, stepped_back: bool) {
+        self.0
+            .hardware
+            .lock()
+            .unwrap()
+            .push((text.to_string(), stepped_back));
     }
     fn status(&self, text: &str) {
         self.0.statuses.lock().unwrap().push(text.to_string());
@@ -1345,6 +1363,61 @@ fn show_progress_detail_writes_the_status_line() {
     assert_eq!(
         recorder.statuses.lock().unwrap()[0],
         "Status: Transforming... 42% - about 1m30s left"
+    );
+}
+
+// Wanted improvement (3) of the 2026-12-14 finding: what the pipeline announces reaches the
+// window (DEC-76). Through the trait object, like the detail above: a method that stopped
+// overriding the trait's no-op default would be caught.
+#[test]
+fn show_hardware_path_reaches_the_window() {
+    let (handler, recorder) = handler_with_sink();
+    let ui: &dyn PipelineUi = &handler;
+    ui.show_hardware_path(
+        "Hardware: planned libx265 encode -- hevc_nvenc refused",
+        true,
+    );
+    assert_eq!(
+        *recorder.hardware.lock().unwrap(),
+        vec![(
+            "Hardware: planned libx265 encode -- hevc_nvenc refused".to_string(),
+            true
+        )]
+    );
+    // And a handler with nowhere to put it says nothing.
+    GuiHandler::new(1, String::new(), false, None, None).show_hardware_path("anything", true);
+}
+
+#[test]
+fn a_step_back_marks_the_hardware_line_and_a_finished_run_unmarks_it() {
+    let mut state = fixture();
+    state.hardware_status_gen = 3;
+    state.apply_verified_hardware_line(
+        3,
+        &HardwareLine {
+            text: "Hardware: planned libx265 -- hevc_nvenc cannot encode 5120x2880".into(),
+            stepped_back: true,
+        },
+    );
+    assert!(state.view.hardware_warning, "the window must mark it");
+
+    // What the conversion itself announces, which can differ from the line above.
+    state.apply_hardware_path("Hardware: planned libx265 encode + CPU decode", false);
+    assert!(!state.view.hardware_warning);
+    assert_eq!(
+        state.view.hardware,
+        "Hardware: planned libx265 encode + CPU decode"
+    );
+
+    // A finished run reports what ran; it is no longer a warning about what is about to.
+    let mut state = running(true);
+    state.apply_hardware_path("Hardware: stepped back", true);
+    assert!(state.view.hardware_warning);
+    state.complete_encoding(Ok(outcome("Hardware: encoded with libx265")), "out.mp4");
+    assert_eq!(state.view.hardware, "Hardware: encoded with libx265");
+    assert!(
+        !state.view.hardware_warning,
+        "a report of what ran carries no mark"
     );
 }
 

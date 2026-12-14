@@ -41,9 +41,9 @@ use std::time::{Duration, Instant};
 
 use crate::encode::args::{RateControl, encoder_facing_args, pixel_format_chain};
 use crate::hardware::{
-    HardwarePlan, analyze_machine_profile, build_hardware_plan, describe_codec_family_switch,
-    describe_planned_hardware_path, hw_device_args, is_hardware_encoder,
-    select_hardware_decode_accel, software_encoder_for_fallback, source_pixel_format, split_csv,
+    HardwareLine, analyze_machine_profile, build_hardware_plan, describe_path_after_refusal,
+    describe_planned_hardware_path, hw_device_args, is_hardware_encoder, plan_for_encoder,
+    software_encoder_for_fallback, source_pixel_format, split_csv,
 };
 use crate::pgm::remap_output_size;
 use crate::process::{RunEnd, run_with_deadline};
@@ -155,6 +155,35 @@ const CQP_ONLY_MARKER: &str = "supported modes: CQP)";
 /// failure on such machines is a missing firmware, nor for any other reason.
 fn is_cqp_only_refusal(encoder: &str, reason: &str) -> bool {
     matches!(encoder, "h264_vaapi" | "hevc_vaapi") && reason.contains(CQP_ONLY_MARKER)
+}
+
+/// What a driver says when the frame did not fit in memory, lowercased. Measured on
+/// 2026-12-14, an RTX 4070 asked for 5120x2880 in 10 bits with 1.2 GiB of video memory
+/// free: `hevc_nvenc` answers "CreateInputBuffer failed: out of memory (10)", and lower
+/// still "InitializeEncoder failed: out of memory (10)" -- the same marker. The other two
+/// are the same answer from ffmpeg's own allocator (ENOMEM) and from the drivers that
+/// spell it out.
+const MEMORY_REFUSAL_MARKERS: [&str; 3] = [
+    "out of memory",
+    "cannot allocate memory",
+    "insufficient memory",
+];
+
+/// Whether this refusal says the machine was short of memory at that instant, rather than
+/// anything lasting about the driver.
+///
+/// It is the difference between "this encoder cannot do this" and "this encoder could not
+/// do this *now*". A frame the driver caps ("constraints: width 32-4096") or a missing
+/// firmware ("MFX session: -9") is the same answer every time it is asked; a device out of
+/// memory answers differently as soon as whatever filled it goes away -- another
+/// application, another conversion, the browser the user closed. Treating the second as a
+/// verdict left a working GPU unused for the rest of the session, and a conversion ten
+/// times slower, with nothing to undo it but a restart (DEC-76).
+pub fn is_memory_refusal(reason: &str) -> bool {
+    let reason = reason.to_ascii_lowercase();
+    MEMORY_REFUSAL_MARKERS
+        .iter()
+        .any(|marker| reason.contains(marker))
 }
 
 /// The question the startup sweep asks: a small 8-bit frame, the nominal bitrate, no
@@ -279,8 +308,10 @@ pub fn encoders_to_probe(ffmpeg: &HashMap<String, String>) -> Vec<String> {
 }
 
 /// A copy of the capability map without the encoders that failed their probe. Only those:
-/// an encoder never probed stays, silence is not a refusal. The map is copied so a caller
-/// holding the pre-probe capabilities keeps them.
+/// an encoder never probed stays, silence is not a refusal, and neither is a refusal for
+/// want of memory ([`is_memory_refusal`]) -- that one says nothing about the driver and is
+/// asked again when the conversion needs it (DEC-76). The map is copied so a caller holding
+/// the pre-probe capabilities keeps them.
 pub fn apply_encoder_probe(
     ffmpeg: &HashMap<String, String>,
     report: Option<&EncoderProbeReport>,
@@ -292,7 +323,7 @@ pub fn apply_encoder_probe(
     let refused: HashSet<&str> = report
         .results
         .iter()
-        .filter(|probe| !probe.usable)
+        .filter(|probe| !probe.usable && !is_memory_refusal(&probe.reason))
         .map(|probe| probe.encoder.as_str())
         .collect();
     if refused.is_empty() {
@@ -331,6 +362,13 @@ pub fn describe_encoder_probe(report: Option<&EncoderProbeReport>) -> String {
                 "✅ {}: {note} ({})\n",
                 probe.encoder,
                 format_duration(probe.took)
+            ));
+        } else if is_memory_refusal(&probe.reason) {
+            // Still a failure mark -- it is what happened -- but the encoder was kept
+            // (DEC-76), and a reader comparing this with the codec list is owed the reason.
+            text.push_str(&format!(
+                "❌ {}: {} (short of memory, asked again when needed)\n",
+                probe.encoder, probe.reason
             ));
         } else {
             text.push_str(&format!("❌ {}: {}\n", probe.encoder, probe.reason));
@@ -597,6 +635,18 @@ impl<'a> Prober<'a> {
         if is_cancelled(cancel) || !launched {
             return probe;
         }
+        // Nor does a device that was out of memory at that instant: remembering it would
+        // condemn the encoder for the whole session, since nothing but `forget_tools` or a
+        // restart empties this cache (DEC-76).
+        if !probe.usable && is_memory_refusal(&probe.reason) {
+            log::info!(
+                "The encoder was short of memory, not refusing the work; the verdict is not remembered: encoder={} size={} reason={}",
+                spec.encoder,
+                spec.size,
+                probe.reason
+            );
+            return probe;
+        }
         self.cache.insert(key, probe.clone());
         probe
     }
@@ -697,6 +747,10 @@ impl<'a> Prober<'a> {
     /// thread; the cache makes every repeat of the same question free. `preset` is the one the
     /// conversion will pass: asked with another, the preview and the conversion would put two
     /// questions to the driver where one answers both.
+    ///
+    /// The returned [`HardwareLine`] carries whether the line describes a step back from the
+    /// hardware encoder, so the window can mark it rather than leave it among the muted
+    /// grey of an ordinary plan (DEC-76).
     pub fn describe_verified_hardware_plan(
         &self,
         ffmpeg: &HashMap<String, String>,
@@ -705,13 +759,17 @@ impl<'a> Prober<'a> {
         requested_encoder: &str,
         preset: &str,
         cancel: Option<&AtomicBool>,
-    ) -> String {
+    ) -> HardwareLine {
+        let plain = |text: String| HardwareLine {
+            text,
+            stepped_back: false,
+        };
         if video.is_none() {
-            return "Hardware: waiting for input video".to_string();
+            return plain("Hardware: waiting for input video".to_string());
         }
-        let mut plan = match build_hardware_plan(ffmpeg, video, requested_encoder) {
+        let plan = match build_hardware_plan(ffmpeg, video, requested_encoder) {
             Ok(plan) => plan,
-            Err(err) => return format!("Hardware: {err}"),
+            Err(err) => return plain(format!("Hardware: {err}")),
         };
 
         let (verified, refusal, rate_control) = self.verify_encoder_with_rate_control(
@@ -724,23 +782,19 @@ impl<'a> Prober<'a> {
         );
         if refusal.is_empty() {
             let line = describe_planned_hardware_path(&plan);
-            return if rate_control == RateControl::ConstantQuality {
+            return plain(if rate_control == RateControl::ConstantQuality {
                 format!("{line} (constant quality)")
             } else {
                 line
-            };
+            });
         }
 
         // Rebuild the plan around the encoder that will really run, so the decode path
-        // and the codec-switch note describe it and not the one that refused.
+        // and the codec-switch note describe it and not the one that refused. The same two
+        // functions the conversion itself announces with (`pipeline.rs`), so the window
+        // cannot say one thing before Start and another after it.
         let profile = analyze_machine_profile(ffmpeg, 0);
-        plan = HardwarePlan {
-            decode_accel: select_hardware_decode_accel(&verified, Some(&profile)),
-            hardware_encode: is_hardware_encoder(&verified),
-            codec_switch: describe_codec_family_switch(video, &verified),
-            encoder: verified,
-        };
-        format!("{} -- {refusal}", describe_planned_hardware_path(&plan))
+        describe_path_after_refusal(&plan_for_encoder(&verified, video, &profile), &refusal)
     }
 }
 

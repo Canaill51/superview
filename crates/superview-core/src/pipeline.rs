@@ -62,7 +62,10 @@ use crate::encode::args::{effective_encoder_threads, validate_bitrate};
 use crate::encode::cascade::{EncodeSummary, encode_video_with_memory};
 use crate::encode::run::{StopControl, stop_requested};
 use crate::error::{Error, InvalidVideoError};
-use crate::hardware::{analyze_machine_profile, find_encoder, is_hardware_encoder};
+use crate::hardware::{
+    analyze_machine_profile, describe_path_after_refusal, find_encoder, is_hardware_encoder,
+    plan_for_encoder,
+};
 use crate::memory::{available_memory_bytes, check_memory_for_encode};
 use crate::metrics::EncodingMetrics;
 use crate::output::{check_output_space, new_partial_output_path, same_output_as_input};
@@ -86,6 +89,12 @@ pub trait PipelineUi {
     fn get_squeeze(&self) -> bool;
     /// The progress, 0 to 100 percent.
     fn show_progress(&self, percent: f64);
+    /// The path the conversion is about to take, and whether it is a step back from the
+    /// hardware encoder that was planned. Called once, after the encoder has been verified
+    /// against the real frame and before anything encodes, so the window shows the path
+    /// that will run and not the one it announced before Start. The default does nothing:
+    /// an interface with nowhere to put it need not know about it (DEC-76).
+    fn show_hardware_path(&self, _line: &str, _stepped_back: bool) {}
     /// The progress with the estimated time left. `remaining`
     /// is zero while there is not enough data to estimate, which is "no estimate", not "no
     /// time left". Called after [`PipelineUi::show_progress`], once per update. The default
@@ -412,12 +421,12 @@ fn run(
     // Ask a hardware encoder whether it will take the frame it is about to be given, and
     // step back to the CPU here if it will not. Here rather than inside the encode, because
     // everything downstream is entitled to know which encoder will really run. The reason
-    // for a refusal is dropped; the probe logs it.
+    // for a refusal goes to the window further down, once the machine profile is known.
     //
     // The same answer says how the encoder it keeps must be asked to spend bits: a VAAPI
     // driver that knows CQP only is used in constant quality instead of being refused
     // (DEC-48), and a CPU encoder stepped back to is asked for a bit rate again.
-    let (encoder, _refusal, rate_control) = services.prober.verify_encoder_with_rate_control(
+    let (encoder, refusal, rate_control) = services.prober.verify_encoder_with_rate_control(
         &encoder,
         Some(&video),
         squeeze,
@@ -442,6 +451,23 @@ fn run(
         profile.hardware_accels.join(","),
         is_hardware_encoder(&encoder)
     );
+
+    // Say on screen which path really encodes. The refusal above was until now a `WARN`
+    // line and nothing else: a user whose GPU was momentarily short of memory watched a
+    // conversion run ten times slower with nothing to explain it (DEC-76). Built from the
+    // same two functions as the line the window showed before Start (`probe.rs`), so the
+    // two cannot word the same machine differently.
+    let announced = describe_path_after_refusal(
+        &plan_for_encoder(&encoder, Some(&video), &profile),
+        &refusal,
+    );
+    if announced.stepped_back {
+        log::warn!(
+            "The conversion steps back from the planned hardware encoder: announced={}",
+            announced.text
+        );
+    }
+    c.ui.show_hardware_path(&announced.text, announced.stepped_back);
 
     metrics.record_output_metadata(bitrate, &encoder);
 

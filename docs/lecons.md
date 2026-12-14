@@ -1365,6 +1365,18 @@ rougi sur `every_cited_number_exists` sous Linux, Windows et la couverture. `doc
 après le commit écrit). Et ne pas citer les numéros d'un autre dépôt (`L-`, `D-`) : écrire « leçon
 d'OpenTuneBox », comme DEC-72. Relancé le 2026-11-13 après `git add` : vert.
 
+### L-125 — Un verdict mémorisé doit distinguer « ne sait pas faire » de « n'a pas pu maintenant » — 2026-12-14
+Le `ProbeCache` de `probe.rs` mémorisait tous les refus de la même façon. Sous 1,2 à 1,4 Gio de mémoire vidéo libre,
+`hevc_nvenc` répond `CreateInputBuffer failed: out of memory (10)` ; le refus restait vrai pour toute la session,
+même une fois la carte libérée, et une conversion 4K tournait dix fois plus lentement sans autre explication qu'une
+ligne `WARN`. Un cache de verdicts n'est légitime que pour ce qui ne change pas : une borne du pilote, un
+micrologiciel absent. Une ressource momentanément occupée n'en fait pas partie.
+→ **Avant de mémoriser un refus, se demander ce qui le rendrait faux demain** ; si la réponse est « rien qui dépende
+de nous », le mémoriser ; si c'est « que l'utilisateur ferme un jeu », reposer la question (DEC-76). Et ne jamais
+laisser une dégradation d'un facteur dix dans le seul journal : la fenêtre doit la dire.
+Corollaire de diagnostic : pendant un encodage NVENC, `nvidia-smi` montre `utilization.gpu` bas et
+`utilization.encoder` haut — une carte « inutilisée » n'est pas une preuve de repli, c'est la mauvaise colonne.
+
 ## 3. Corrections appliquées
 
 > Déplacé, texte inchangé, dans [corrections.md](corrections.md). **Les nouvelles entrées s'ajoutent là-bas.**

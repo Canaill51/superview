@@ -159,6 +159,23 @@ fn refusing_ffmpeg(ledger: &std::path::Path) -> FakeTools {
     fake_tools(&[("ffmpeg", &body)])
 }
 
+/// A stand-in that answers with the line an RTX 4070 gave on 2026-12-14 when it had under
+/// 1.2 GiB of video memory free (DEC-76). It is a refusal like any other as far as ffmpeg is
+/// concerned, and the difference is the whole of what the cache must notice.
+fn out_of_memory_ffmpeg(ledger: &std::path::Path) -> FakeTools {
+    #[cfg(unix)]
+    let body = format!(
+        "echo \"call $*\" >> '{}'\necho '[hevc_nvenc @ 0x55] CreateInputBuffer failed: out of memory (10)' 1>&2\nexit 1",
+        ledger.display()
+    );
+    #[cfg(windows)]
+    let body = format!(
+        "echo call %* >> \"{}\"\r\necho [hevc_nvenc] CreateInputBuffer failed: out of memory (10) 1>&2\r\nexit /b 1",
+        ledger.display()
+    );
+    fake_tools(&[("ffmpeg", &body)])
+}
+
 fn joined(args: &[String]) -> String {
     args.join(" ")
 }
@@ -608,6 +625,75 @@ fn apply_without_a_report_changes_nothing() {
     );
 }
 
+// ---- a refusal for want of memory (DEC-76) ----
+
+#[test]
+fn a_device_out_of_memory_is_told_from_a_driver_that_cannot() {
+    for transient in [
+        "CreateInputBuffer failed: out of memory (10)",
+        "Cannot allocate memory",
+        "Insufficient memory for the frame",
+        "OUT OF MEMORY",
+    ] {
+        assert!(is_memory_refusal(transient), "{transient}");
+    }
+    for settled in [
+        HD620_REFUSAL,
+        "MFX session: -9",
+        "The minimum required Nvidia driver for nvenc is 610.00 or newer",
+        "gave no answer in 15s",
+        "",
+    ] {
+        assert!(
+            !is_memory_refusal(settled),
+            "a lasting verdict must not be mistaken for a shortage: {settled}"
+        );
+    }
+}
+
+#[test]
+fn an_encoder_short_of_memory_stays_in_the_capability_map() {
+    let ffmpeg = caps(&[("encoders", "libx264,hevc_nvenc,h264_qsv")]);
+    let report = EncoderProbeReport {
+        results: vec![
+            EncoderProbe {
+                encoder: "hevc_nvenc".into(),
+                reason: "CreateInputBuffer failed: out of memory (10)".into(),
+                ..EncoderProbe::default()
+            },
+            EncoderProbe {
+                encoder: "h264_qsv".into(),
+                reason: "MFX session: -9".into(),
+                ..EncoderProbe::default()
+            },
+        ],
+        took: Duration::ZERO,
+    };
+    assert_eq!(
+        apply_encoder_probe(&ffmpeg, Some(&report))["encoders"],
+        "libx264,hevc_nvenc",
+        "a shortage of memory is not a verdict; a missing firmware is"
+    );
+}
+
+#[test]
+fn the_diagnostic_says_an_encoder_was_only_short_of_memory() {
+    let report = EncoderProbeReport {
+        took: Duration::from_millis(20),
+        results: vec![EncoderProbe {
+            encoder: "hevc_nvenc".into(),
+            reason: "CreateInputBuffer failed: out of memory (10)".into(),
+            ..EncoderProbe::default()
+        }],
+    };
+    assert_eq!(
+        describe_encoder_probe(Some(&report)),
+        "=== Encoders (probed in 20ms) ===\n\
+             ❌ hevc_nvenc: CreateInputBuffer failed: out of memory (10) \
+             (short of memory, asked again when needed)\n"
+    );
+}
+
 // A missing report is an Option here, see the
 // header).
 #[test]
@@ -854,7 +940,7 @@ fn the_plan_names_what_will_really_run() {
     let resolver = no_tools();
     let prober = Prober::new(&resolver);
     seed(&prober, "h264_vaapi", "5120x2880", false, HD620_REFUSAL);
-    let line = prober.describe_verified_hardware_plan(
+    let verdict = prober.describe_verified_hardware_plan(
         &vaapi_machine(),
         Some(&hevc_source("yuv420p10le")),
         false,
@@ -862,6 +948,11 @@ fn the_plan_names_what_will_really_run() {
         "",
         None,
     );
+    assert!(
+        verdict.stepped_back,
+        "a step back is what the window marks (DEC-76)"
+    );
+    let line = verdict.text;
     assert!(line.contains("libx265"), "{line}");
     assert!(
         !line.contains("10-bit source is stored as 8-bit"),
@@ -879,7 +970,7 @@ fn the_plan_is_unchanged_when_the_hardware_accepts() {
     let resolver = no_tools();
     let prober = Prober::new(&resolver);
     seed(&prober, "h264_vaapi", "5120x2880", true, "");
-    let line = prober.describe_verified_hardware_plan(
+    let verdict = prober.describe_verified_hardware_plan(
         &vaapi_machine(),
         Some(&hevc_source("yuv420p10le")),
         false,
@@ -887,6 +978,11 @@ fn the_plan_is_unchanged_when_the_hardware_accepts() {
         "",
         None,
     );
+    assert!(
+        !verdict.stepped_back,
+        "nothing refused anything: the line is not marked"
+    );
+    let line = verdict.text;
     assert!(line.contains("h264_vaapi"), "{line}");
     assert!(
         line.contains("8-bit"),
@@ -901,7 +997,9 @@ fn the_plan_without_a_video_or_an_encoder_says_so() {
     let resolver = no_tools();
     let prober = Prober::new(&resolver);
     assert_eq!(
-        prober.describe_verified_hardware_plan(&vaapi_machine(), None, false, "", "", None),
+        prober
+            .describe_verified_hardware_plan(&vaapi_machine(), None, false, "", "", None)
+            .text,
         "Hardware: waiting for input video"
     );
     let no_streams = VideoSpecs {
@@ -909,14 +1007,16 @@ fn the_plan_without_a_video_or_an_encoder_says_so() {
         streams: vec![],
     };
     assert_eq!(
-        prober.describe_verified_hardware_plan(
-            &vaapi_machine(),
-            Some(&no_streams),
-            false,
-            "",
-            "",
-            None
-        ),
+        prober
+            .describe_verified_hardware_plan(
+                &vaapi_machine(),
+                Some(&no_streams),
+                false,
+                "",
+                "",
+                None
+            )
+            .text,
         "Hardware: invalid video: no video streams"
     );
 }
@@ -973,6 +1073,37 @@ fn a_different_frame_size_is_asked_again() {
     verify(&prober, &video, true, &vaapi_machine());
     let data = std::fs::read_to_string(&ledger).unwrap();
     assert_eq!(data.matches("call").count(), 3, "reset must forget: {data}");
+}
+
+// Wanted improvement (1) of the 2026-12-14 finding: a device that was out of memory at that
+// instant must be asked again, not condemned for the session (DEC-76). Counter-proof: with
+// the refusal cached again, the ledger holds one call instead of three.
+#[test]
+fn a_device_out_of_memory_is_asked_again_at_every_question() {
+    let _guard = spawn_lock();
+    let ledger_dir = tempfile::TempDir::new().unwrap();
+    let ledger = ledger_dir.path().join("calls.txt");
+    let fake = out_of_memory_ffmpeg(&ledger);
+    let prober = Prober::new(&fake.resolver);
+
+    let video = hevc_source("yuv420p10le");
+    for call in 0..3 {
+        let (encoder, _) = verify(&prober, &video, false, &vaapi_machine());
+        assert_eq!(
+            encoder, "libx265",
+            "call {call}: the step back still happens"
+        );
+    }
+    assert!(
+        prober.cache().is_empty(),
+        "a shortage of memory must leave nothing behind in the cache"
+    );
+    let data = std::fs::read_to_string(&ledger).expect("the stand-in was never run");
+    assert_eq!(
+        data.matches("call").count(),
+        3,
+        "the driver must be asked again every time: {data}"
+    );
 }
 
 // The probe bounds itself without a caller deadline. The probe's own timeout is
@@ -1373,27 +1504,31 @@ fn the_plan_line_says_when_the_hardware_works_in_constant_quality_only() {
     let resolver = no_tools();
     let prober = Prober::new(&resolver);
     seed_constant_quality(&prober, "h264_vaapi", "5120x2880");
-    let line = prober.describe_verified_hardware_plan(
-        &vaapi_machine(),
-        Some(&hevc_source("yuv420p10le")),
-        false,
-        "",
-        "",
-        None,
-    );
+    let line = prober
+        .describe_verified_hardware_plan(
+            &vaapi_machine(),
+            Some(&hevc_source("yuv420p10le")),
+            false,
+            "",
+            "",
+            None,
+        )
+        .text;
     assert!(line.contains("h264_vaapi"), "{line}");
     assert!(line.ends_with(" (constant quality)"), "{line}");
     // And the ordinary case says nothing of it.
     let ordinary = Prober::new(&resolver);
     seed(&ordinary, "h264_vaapi", "5120x2880", true, "");
-    let line = ordinary.describe_verified_hardware_plan(
-        &vaapi_machine(),
-        Some(&hevc_source("yuv420p10le")),
-        false,
-        "",
-        "",
-        None,
-    );
+    let line = ordinary
+        .describe_verified_hardware_plan(
+            &vaapi_machine(),
+            Some(&hevc_source("yuv420p10le")),
+            false,
+            "",
+            "",
+            None,
+        )
+        .text;
     assert!(!line.contains("constant quality"), "{line}");
 }
 

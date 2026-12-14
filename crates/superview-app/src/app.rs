@@ -48,6 +48,7 @@ use crate::preview::{Grid, preview};
 use slint::{CloseRequestResponse, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use superview_core::config::Config;
 use superview_core::error::Error;
+use superview_core::hardware::HardwareLine;
 use superview_core::pipeline::{EncodeOutcome, PipelineUi};
 use superview_core::probe::EncoderProbeReport;
 use superview_core::thumbnail::Thumbnail;
@@ -122,12 +123,13 @@ pub trait Engine: Send + Sync + 'static {
     fn check_video(&self, path: &str) -> Result<VideoSpecs, Error>;
     /// One picture of the input, for the file card. `cancel` ends it early.
     fn thumbnail(&self, video: &VideoSpecs, cancel: &AtomicBool) -> Result<Thumbnail, Error>;
-    /// The "Hardware: …" line, with the planned encoder asked about this file's frame.
+    /// The "Hardware: …" line, with the planned encoder asked about this file's frame,
+    /// and whether it is a step back from the one that was planned (DEC-76).
     fn verify_hardware(
         &self,
         request: &crate::state::VerificationRequest,
         cancel: &AtomicBool,
-    ) -> String;
+    ) -> HardwareLine;
     /// One conversion, from the first check to the rename. `cancel` is the Cancel button.
     fn encode(
         &self,
@@ -345,6 +347,7 @@ fn apply_view(window: &MainWindow, view: &ViewModel) {
     window.set_status(view.status.as_str().into());
     window.set_results(view.results.as_str().into());
     window.set_hardware(view.hardware.as_str().into());
+    window.set_hardware_warning(view.hardware_warning);
     window.set_input_name(view.input_name.as_str().into());
     window.set_output_name(view.output_name.as_str().into());
     window.set_progress(view.progress as f32);
@@ -756,7 +759,7 @@ fn verify_in_background(core: &Arc<Core>, request: crate::state::VerificationReq
             {
                 let mut state = core.state();
                 match line {
-                    Ok(text) => state.apply_verified_hardware_line(generation, &text),
+                    Ok(line) => state.apply_verified_hardware_line(generation, &line),
                     Err(payload) => {
                         panic_error("the hardware verification", payload.as_ref());
                         state.apply_verification_failed(generation);
@@ -1070,6 +1073,21 @@ impl ProgressSink for WindowSink {
             state.view.status.clone_from(&text);
             drop(state);
             window.set_status(text.as_str().into());
+        });
+    }
+
+    fn hardware(&self, text: &str, stepped_back: bool) {
+        let text = text.to_string();
+        post(&self.core, move |core, window| {
+            let mut state = core.state();
+            // Nothing after the end: the completion has written the path that really ran.
+            if !state.shows_progress() {
+                return;
+            }
+            state.apply_hardware_path(&text, stepped_back);
+            drop(state);
+            window.set_hardware(text.as_str().into());
+            window.set_hardware_warning(stepped_back);
         });
     }
 }

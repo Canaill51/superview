@@ -36,6 +36,7 @@ domaine. Les pièges valables pour tous les projets vont aussi dans `~/.claude/p
 - Déduire une propriété d'un nom (format de pixel) exige d'abord de lister les contre-exemples. L-38
 - Prouver l'équivalence d'un parseur sur une vraie sortie de l'outil, ancien et nouveau côte à côte. L-17
 - Séparer l'appel d'un processus du parsing de sa sortie : le parsing devient une fonction pure, testable. L-61
+- Un verdict mémorisé ne vaut que pour ce qui ne change pas : une pénurie de mémoire se repose, elle ne se retient pas ; `utilization.encoder`, pas `utilization.gpu`. L-125
 
 ## Processus, annulation et erreurs
 

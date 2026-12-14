@@ -229,3 +229,24 @@ The common causes, in the order they occur:
   video engine
 - the machine exposes decode support but not encode support for that card
 - the codec is supported on paper by the family, but not by that exact SKU
+
+## When the GPU steps aside in the middle of a session
+
+A card that works can still refuse one frame: if its video memory is full at the
+moment Superview asks, the encoder answers `out of memory` and the conversion
+falls back to the CPU. On a measured machine -- an RTX 4070 with 12 GB, a
+3840x2880 10-bit source widened to 5120x2880 -- that fallback is a factor of
+ten: 35 fps on `hevc_nvenc`, 3.5 fps on `libx265`. 116 seconds of video go from
+three and a half minutes to thirty-three.
+
+Superview shows it rather than leaving it in the log. The **Hardware** line
+turns amber and names the encoder that refused, with FFmpeg's own words, both
+before you press *Start transformation* and once the conversion has settled on a
+path. A grey line is an ordinary plan; an amber one means the conversion will be
+much slower than the hardware could manage.
+
+Such a refusal is not remembered. Close whatever filled the card -- a game,
+another encode, a browser with many tabs -- and the next question gets a fresh
+answer, with no need to restart Superview. The *Encoders* section of the
+Diagnostic says as much: an encoder short of memory is listed as failed, with
+*(short of memory, asked again when needed)*, and stays in the codec list.

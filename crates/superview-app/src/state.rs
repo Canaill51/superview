@@ -23,7 +23,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use superview_core::error::Error;
-use superview_core::hardware::describe_hardware_acceleration_plan;
+use superview_core::hardware::{HardwareLine, describe_hardware_acceleration_plan};
 use superview_core::pipeline::{EncodeOutcome, PipelineUi};
 use superview_core::probe::{EncoderProbeReport, apply_encoder_probe};
 use superview_core::video::VideoSpecs;
@@ -97,6 +97,10 @@ pub struct ViewModel {
     pub status: String,
     pub results: String,
     pub hardware: String,
+    /// True when `hardware` describes a step back from the hardware encoder. The window
+    /// marks the line instead of leaving it in the muted grey of an ordinary plan: a
+    /// conversion that runs ten times slower must say so on screen (DEC-76).
+    pub hardware_warning: bool,
     /// File names only; the full paths stay in the state.
     pub input_name: String,
     pub output_name: String,
@@ -127,6 +131,7 @@ impl Default for ViewModel {
             status: "Status: Ready".into(),
             results: "Results: no completed run yet".into(),
             hardware: "Hardware: waiting for input video".into(),
+            hardware_warning: false,
             input_name: NO_FILE.into(),
             output_name: NO_FILE.into(),
             start_enabled: false,
@@ -709,16 +714,28 @@ impl AppState {
     pub fn refresh_hardware_status(&mut self) {
         self.hardware_status_gen += 1;
         if !self.ffmpeg_available {
-            self.view.hardware = "Hardware: ffmpeg unavailable".into();
+            self.set_hardware_line("Hardware: ffmpeg unavailable", false);
             return;
         }
         if self.encoder_probe.is_none() {
-            self.view.hardware = "Hardware: checking which encoders this machine accepts...".into();
+            self.set_hardware_line(
+                "Hardware: checking which encoders this machine accepts...",
+                false,
+            );
             return;
         }
         let selection = parse_encoder_selection(&self.view.encoder_selected);
-        self.view.hardware =
+        let line =
             describe_hardware_acceleration_plan(&self.ffmpeg, self.video.as_ref(), &selection);
+        // A plan nobody has verified yet is never a warning: the probe has not been asked.
+        self.set_hardware_line(&line, false);
+    }
+
+    /// The only place the hardware line and its mark are written, so the two cannot drift
+    /// apart (DEC-76).
+    fn set_hardware_line(&mut self, text: &str, stepped_back: bool) {
+        self.view.hardware = text.to_string();
+        self.view.hardware_warning = stepped_back;
     }
 
     /// Asks, through the hook, for the planned hardware encoder to be asked whether it will
@@ -758,18 +775,33 @@ impl AppState {
     /// Writes a verified line, unless the state it was computed for has moved on. The
     /// generation is what makes a slow verdict harmless: a user who ticks the squeeze box twice
     /// in a second starts two verifications, and the first must not land after the second.
-    pub fn apply_verified_hardware_line(&mut self, generation: u64, text: &str) {
+    pub fn apply_verified_hardware_line(&mut self, generation: u64, line: &HardwareLine) {
         if generation != self.hardware_status_gen {
             return;
         }
-        self.view.hardware = text.to_string();
+        self.set_hardware_line(&line.text, line.stepped_back);
+    }
+
+    /// The path the conversion announced once its encoder was verified, which can differ
+    /// from the verified line the window already showed: a refusal for want of memory is no
+    /// longer remembered, so the answer is asked again when Start is pressed (DEC-76).
+    /// Moves the generation on, like every other write of the line.
+    pub fn apply_hardware_path(&mut self, text: &str, stepped_back: bool) {
+        self.hardware_status_gen += 1;
+        self.set_hardware_line(text, stepped_back);
     }
 
     /// A verification that could not be completed (its thread failed). The line goes to a
     /// neutral text instead of staying on a plan nobody verified -- unless the state has moved
     /// on, in which case the newer line is left alone.
     pub fn apply_verification_failed(&mut self, generation: u64) {
-        self.apply_verified_hardware_line(generation, HARDWARE_UNVERIFIED);
+        self.apply_verified_hardware_line(
+            generation,
+            &HardwareLine {
+                text: HARDWARE_UNVERIFIED.to_string(),
+                stepped_back: false,
+            },
+        );
     }
 
     /// Records the probe verdicts and drops the encoders that refused the work from the
@@ -876,10 +908,13 @@ impl AppState {
         // success it is the path that encoded; after a failure or a cancellation it is emptied
         // not left on a plan nobody ran.
         self.hardware_status_gen += 1;
-        self.view.hardware = match &result {
+        let done = match &result {
             Ok(outcome) => outcome.summary.hardware_acceleration.clone(),
             Err(_) => String::new(),
         };
+        // No mark on a finished run: this is a report of what ran, not a warning about what
+        // is about to.
+        self.set_hardware_line(&done, false);
         self.finish_encoding();
 
         match result {
@@ -1033,6 +1068,9 @@ pub trait ProgressSink: Send + Sync {
     fn bar(&self, fraction: f64);
     /// The status line.
     fn status(&self, text: &str);
+    /// The path the conversion will take, once its encoder has been verified; `stepped_back`
+    /// means a hardware encoder refused the frame (DEC-76).
+    fn hardware(&self, text: &str, stepped_back: bool);
 }
 
 /// What the pipeline asks of the window.
@@ -1093,6 +1131,12 @@ impl PipelineUi for GuiHandler {
     fn show_progress_detail(&self, percent: f64, remaining: Duration) {
         if let Some(sink) = &self.sink {
             sink.status(&format_encoding_status(percent, remaining));
+        }
+    }
+
+    fn show_hardware_path(&self, line: &str, stepped_back: bool) {
+        if let Some(sink) = &self.sink {
+            sink.hardware(line, stepped_back);
         }
     }
 }

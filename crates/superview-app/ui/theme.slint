@@ -18,6 +18,10 @@ export global Theme {
     // A conversion in progress, and a finished one.
     out property <color> running: root.dark ? #ef5a5f : #d93a41;
     out property <color> done: root.dark ? #32b87a : #1c9a60;
+    // A conversion that will run, but not on the path that was planned: the hardware
+    // encoder refused the frame and the CPU is taking over (DEC-76). Amber, not the red of
+    // `error`: nothing has failed, it is going to be slow.
+    out property <color> warning: root.dark ? #f0a83c : #94590b;
     // A failure, and the dimmed window behind a popup.
     out property <color> error: root.dark ? #ff7070 : #c62828;
     out property <color> scrim: #000000a0;
