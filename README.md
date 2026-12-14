@@ -330,6 +330,14 @@ put again at the real size once a file is chosen, and Superview steps back to th
 CPU before starting if the answer is no. The window says which encoder will
 really run, and why, before you press *Start transformation*.
 
+A card that works can still be full at the moment it is asked. The encoder then
+answers `out of memory`, and the conversion runs on the CPU: measured on an RTX
+4070, a 4:3 4K clip goes from 35 to 3.5 frames a second, a factor of ten. The
+**Hardware** line turns amber and names the encoder that refused, so a slow
+conversion is never a mystery, and the refusal is not remembered -- close
+whatever filled the card and the next question gets a fresh answer, with no need
+to restart Superview.
+
 **The releases ship their own FFmpeg**, and Superview prefers it over
 whatever is installed on the machine. The NVENC driver requirement is fixed when
 FFmpeg is compiled, so two builds both calling themselves "8.1.2" can demand

@@ -19,6 +19,7 @@ use slint::{ComponentHandle, Model};
 use superview_core::config::Config;
 use superview_core::encode::cascade::EncodeSummary;
 use superview_core::error::Error;
+use superview_core::hardware::HardwareLine;
 use superview_core::metrics::EncodingMetrics;
 use superview_core::pipeline::{EncodeOutcome, PipelineUi};
 use superview_core::probe::{EncoderProbe, EncoderProbeReport};
@@ -123,6 +124,8 @@ struct FakeEngine {
     check_video: Box<CheckVideoFn>,
     check_video_threads: Mutex<Vec<ThreadId>>,
     verify: Box<dyn Fn(&VerificationRequest) -> String + Send + Sync>,
+    /// What the verification says about a step back from the hardware encoder (DEC-76).
+    verify_stepped_back: bool,
     probe: Box<dyn Fn() -> EncoderProbeReport + Send + Sync>,
     encode: Box<EncodeFn>,
     jobs: Mutex<Vec<EncodeJob>>,
@@ -147,6 +150,7 @@ impl FakeEngine {
             }),
             check_video_threads: Mutex::new(Vec::new()),
             verify: Box::new(|_| "Hardware: verified".to_string()),
+            verify_stepped_back: false,
             probe: Box::new(EncoderProbeReport::default),
             encode: Box::new(|_, _, _| Ok(outcome("Hardware: the CPU did it"))),
             jobs: Mutex::new(Vec::new()),
@@ -186,6 +190,12 @@ impl FakeEngine {
         verify: impl Fn(&VerificationRequest) -> String + Send + Sync + 'static,
     ) -> Self {
         self.verify = Box::new(verify);
+        self
+    }
+
+    /// The verification answers that the hardware encoder stepped aside.
+    fn marking_a_step_back(mut self) -> Self {
+        self.verify_stepped_back = true;
         self
     }
 
@@ -237,8 +247,11 @@ impl Engine for FakeEngine {
         (self.thumbnail)(video)
     }
 
-    fn verify_hardware(&self, request: &VerificationRequest, _: &AtomicBool) -> String {
-        (self.verify)(request)
+    fn verify_hardware(&self, request: &VerificationRequest, _: &AtomicBool) -> HardwareLine {
+        HardwareLine {
+            text: (self.verify)(request),
+            stepped_back: self.verify_stepped_back,
+        }
     }
 
     fn encode(
@@ -502,7 +515,7 @@ impl Rig {
 }
 
 pub fn run() {
-    let scenarios: [(&str, fn()); 46] = [
+    let scenarios: [(&str, fn()); 47] = [
         (
             "verify thread fails",
             a_verification_thread_that_cannot_start_does_not_freeze,
@@ -552,6 +565,10 @@ pub fn run() {
         (
             "verification",
             a_slow_verification_cannot_overwrite_a_newer_line,
+        ),
+        (
+            "hardware mark",
+            the_window_marks_a_hardware_line_that_steps_back,
         ),
         ("popups", popups_wait_their_turn),
         (
@@ -1337,6 +1354,29 @@ fn the_diagnostic_reports_and_restores_the_status() {
         r.status(),
         "Status: Output selected",
         "the diagnostic overwrote a newer status"
+    );
+}
+
+// Wanted improvement (3) of the 2026-12-14 finding: a step back is marked in the window, not
+// left in the muted grey of an ordinary plan (DEC-76). The window's own property, so that
+// `apply_view` is what is being checked. Counter-proof: drop `set_hardware_warning` there.
+fn the_window_marks_a_hardware_line_that_steps_back() {
+    let engine = FakeEngine::new()
+        .verifying(|_| "Hardware: planned libx265 -- hevc_nvenc cannot encode 5120x2880".into())
+        .marking_a_step_back();
+    let host = FakeHost::new().picking_inputs(vec![Some("/videos/clip.mp4".into())]);
+    let r = rig(engine, host);
+    r.ready();
+    assert!(
+        !r.window.get_hardware_warning(),
+        "nothing has been verified yet"
+    );
+    r.pick_input_and_wait("clip.mp4");
+    r.wait("the marked line", |w| w.get_hardware_warning());
+    assert!(
+        r.window.get_hardware().contains("cannot encode 5120x2880"),
+        "{}",
+        r.window.get_hardware()
     );
 }
 

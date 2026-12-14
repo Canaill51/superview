@@ -14,7 +14,8 @@ le plugin sous Linux (#201, DEC-69 amendée), les DLL GPU depuis System32 et les
 `unsafe` interdit hors du plugin (#197). **Alignement sur OpenTuneBox terminé** le 2026-11-13
 ([archives/plan-alignement-otb.md](archives/plan-alignement-otb.md)). Reste à installer à la main l'archive Linux
 publiée. Le plugin attend du matériel pour Studio sous Windows et AMD. Une version suivante seulement sur demande,
-par `/publier` (DEC-42).
+par `/publier` (DEC-42). **En cours (2026-12-14)** : le repli NVENC faute de mémoire vidéo, pistes (1) et (3) faites
+(DEC-76, L-125) ; la piste (2), resonder sans `-hwaccel cuda` avant de lâcher l'encodeur matériel, reste à faire.
 
 ## Comment s'en servir
 
@@ -49,6 +50,15 @@ Elles ne bloquent pas la livraison (DEC-69) ; le README les dit non essayées.
 - [ ] **AMD** : pas de matériel ; reste « non vérifié », comme AMF pour l'application.
 - [ ] À surveiller : deux plantages de Resolve en OpenCL au passage à Deliver, dans le pilote OpenGL de
       NVIDIA, non reproduits ni avec ni sans le plugin, non imputés au plugin.
+
+### Repli NVENC faute de mémoire vidéo — piste (2)
+
+Mesuré le 2026-12-14 (RTX 4070, sortie 5120x2880 10 bits) : décodage CUDA + `hevc_nvenc` 35 i/s pour 2 239 Mio de
+VRAM, décodage CPU + `hevc_nvenc` 28 i/s pour 1 347 Mio. Quand l'encodeur matériel refuse la trame faute de mémoire,
+la sonde se replie directement sur le processeur (facteur 10) alors que `encode::cascade` possède déjà le palier
+intermédiaire. **À faire** : resonder sans `-hwaccel cuda` avant de lâcher l'encodeur matériel. Vaut les 25 %
+d'écart entre les deux chemins matériels, pas le facteur 10 — d'où son rang après (1) et (3), faites (DEC-76).
+À vérifier à la main sur la machine à GPU : une conversion 4K carte pleine, puis libérée.
 
 ### Application — tests manuels en suspens
 
@@ -102,3 +112,4 @@ plans archivés ; ce tableau dit quand et par quoi chaque chantier est prouvé.
 | Version v0.6.0 | 2026-11-16 | Essai à blanc sur `master` (run 43842077418), puis publication (run 43849926498) : cinq fichiers, `sha256sum -c` et `gh attestation verify` verts. Première version passée par le brouillon (DEC-73) et avec l'archive Linux du plugin | [page de la version](https://github.com/Canaill51/superview/releases/tag/v0.6.0) |
 | Version v0.6.1 | 2026-12-14 | Entretien : essai à blanc sur `master` (run 49289115075), puis publication (run 49292435554) : cinq fichiers, `sha256sum -c` et `gh attestation verify` verts. Substitut de `chrono` (DEC-74), correctifs de sécurité des dépendances, nombre entre guillemets refusé dans une clé numérique | [page de la version](https://github.com/Canaill51/superview/releases/tag/v0.6.1) |
 | Remplacement de `chrono` | 2026-11-17 | `chrono` non maintenu (RUSTSEC-2026-0543) rougissait toute PR : substitut local sur `jiff`, `crates/chrono-shim`, mêmes résultats que `chrono` (DEC-74) | [corrections.md](corrections.md) |
+| Repli NVENC faute de VRAM | 2026-12-14 | Un refus `out of memory` n'est plus un verdict (`is_memory_refusal`, hors cache, encodeur gardé) et le chemin réellement retenu s'affiche en ambre dans la fenêtre (DEC-76, L-125) ; pistes (1) et (3) sur trois, sept tests contre-prouvés | [corrections.md](corrections.md) |

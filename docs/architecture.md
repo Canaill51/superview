@@ -41,12 +41,12 @@ Un workspace Cargo à la racine (`crates/`), cinq crates :
 | `pgm` | géométrie de sortie, formule de distorsion (`source_x_for_output_x`, partagée avec l'aperçu), écriture des cartes PGM (`powi(2)`, jamais `powf`) |
 | `tools`, `process` | recherche d'ffmpeg/ffprobe par un `ToolResolver` à environnement injecté ; commandes sans fenêtre, `killed_by_signal`, `run_with_deadline` (un processus borné par un délai ou une annulation) |
 | `hardware` | choix de l'encodeur et du chemin matériel : fonctions pures, cœurs et profil injectés |
-| `probe` | sonde d'un encodeur sur une vraie trame (délai, annulation), cache d'un `Prober` durable |
+| `probe` | sonde d'un encodeur sur une vraie trame (délai, annulation), cache d'un `Prober` durable ; un refus faute de mémoire n'y entre pas et laisse l'encodeur dans la liste (DEC-76) |
 | `encode::args` | l'argv ffmpeg d'un encodage : chaîne de filtres, préréglages, fils, débits en bits/s, `RateControl` (DEC-48) |
 | `encode::run` | un passage ffmpeg : progression, annulation, signal, pas de zombie |
 | `encode::cascade` | `encode_video`, la cascade de repli à trois niveaux |
 | `encode::failure`, `encode::progress` | classement d'un échec (mort par signal = mémoire) ; lecture de `out_time_ms=` |
-| `pipeline` | `perform_encoding` : validations, fichier de travail, métriques ; le trait `PipelineUi` et les services sont injectés |
+| `pipeline` | `perform_encoding` : validations, fichier de travail, métriques ; le trait `PipelineUi` (dont `show_hardware_path`, le chemin réellement retenu, DEC-76) et les services sont injectés |
 | `thumbnail` | une image brute RGBA de la vidéo (192×144) par ffmpeg, dossier temporaire privé, délai et annulation (DEC-60) |
 | `session` | `EncodingSession` : dossier temporaire isolé, supprimé au `Drop` |
 | `output`, `disk`, `memory` | sortie ≠ entrée et fichier partiel, espace libre (`fs4`), garde-fou mémoire (lecture injectée) |
@@ -56,7 +56,7 @@ Un workspace Cargo à la racine (`crates/`), cinq crates :
 | Fichier | Rôle |
 |---------|------|
 | `ui/fonts/` | IBM Plex Sans et Sora, embarquées dans le binaire (OFL, DEC-63) ; leurs licences et `THIRD_PARTY_NOTICES.md` |
-| `ui/theme.slint`, `ui/components.slint` | le global `Theme` (jeux Light et Dark, accent cyan, DEC-57) ; `AppButton`, `Card`, `ProgressBar` (barre rouge/verte, DEC-58), `SegmentedControl`, `Switch` et `Pill` |
+| `ui/theme.slint`, `ui/components.slint` | le global `Theme` (jeux Light et Dark, accent cyan, DEC-57 ; l'ambre `warning` d'un repli, DEC-76) ; `AppButton`, `Card`, `ProgressBar` (barre rouge/verte, DEC-58), `SegmentedControl`, `Switch` et `Pill` |
 | `ui/main.slint` | la fenêtre (1000×570, taille fixe, DEC-61 : la disposition de la maquette cyan, boutons en contexte), les popups (`Popup`, composant `Modal`) ; `ui/Icon.png` = l'icône |
 | `preview.rs` | les deux grilles de l'aperçu de la distorsion (masques alpha, DEC-62), tirées de `pgm::source_x_for_output_x` ; fonctions pures |
 | `state.rs`, `format.rs`, `report.rs`, `prefs.rs` | `AppState` + `ViewModel` ; textes et règles pures ; le rapport du Diagnostic lu ligne à ligne (aucun texte perdu) ; préférences JSON (DEC-46) |

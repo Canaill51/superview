@@ -234,6 +234,52 @@ pub fn describe_planned_hardware_path(plan: &HardwarePlan) -> String {
     line
 }
 
+/// The hardware line the window shows, and whether it describes a step back from the
+/// hardware encoder that was planned.
+///
+/// The flag is what the window reads to mark the line instead of leaving it in the muted
+/// grey of an ordinary plan: a conversion that runs ten times slower than the user expects
+/// must say so on screen, not only in a `WARN` line of the log.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct HardwareLine {
+    pub text: String,
+    /// True when a hardware encoder refused the frame and something else is running.
+    pub stepped_back: bool,
+}
+
+/// The path of an encoder that is already settled -- the one a probe stepped back to, or
+/// the one it confirmed. [`build_hardware_plan`] *chooses* an encoder; this one describes
+/// the path of a choice already made, so that the announcement, the probe's own verdict and
+/// the encoder that runs cannot describe three different machines.
+pub fn plan_for_encoder(
+    encoder: &str,
+    video: Option<&VideoSpecs>,
+    profile: &MachineProfile,
+) -> HardwarePlan {
+    HardwarePlan {
+        decode_accel: select_hardware_decode_accel(encoder, Some(profile)),
+        hardware_encode: is_hardware_encoder(encoder),
+        codec_switch: describe_codec_family_switch(video, encoder),
+        encoder: encoder.to_string(),
+    }
+}
+
+/// [`describe_planned_hardware_path`] with ffmpeg's own words for a hardware encoder that
+/// refused the frame; an empty `refusal` means nothing refused anything.
+pub fn describe_path_after_refusal(plan: &HardwarePlan, refusal: &str) -> HardwareLine {
+    let text = describe_planned_hardware_path(plan);
+    if refusal.is_empty() {
+        return HardwareLine {
+            text,
+            stepped_back: false,
+        };
+    }
+    HardwareLine {
+        text: format!("{text} -- {refusal}"),
+        stepped_back: true,
+    }
+}
+
 /// Determines the most likely encoder and decode path for the current input.
 pub fn build_hardware_plan(
     ffmpeg: &HashMap<String, String>,

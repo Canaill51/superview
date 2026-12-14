@@ -203,7 +203,7 @@ décision de capacité fondée sur eux seuls.
 La seule source de vérité est la sonde de `superview-core/src/probe.rs` : un encodage de quelques trames (`PROBE_DURATION`, huit depuis DEC-67) par
 encodeur, dont le code de retour fait foi. `apply_encoder_probe` retire ensuite du profil ffmpeg
 les encodeurs qui ont refusé — **et uniquement ceux-là** : un encodeur non sondé n'est pas un
-encodeur refusé.
+encodeur refusé, et depuis DEC-76 un encodeur qui n'a manqué que de mémoire non plus.
 
 | Fait | Conséquence |
 | --- | --- |
@@ -213,6 +213,9 @@ encodeur refusé.
 | Le plancher pilote NVENC est fixé à la compilation par les `nv-codec-headers` | Deux binaires « FFmpeg 8.1.2 » peuvent exiger 570 et 610. Le numéro de version ne dit rien de la compatibilité. Table mesurée : [hardware-support.md](hardware-support.md). |
 | Le SDK 13.1 exige un pilote ≥ 610 et retire Maxwell/Pascal/Volta | La branche pilote RTX Enterprise plafonne à 597.06 : un tel build ne peut jamais utiliser NVENC sur une carte professionnelle. |
 | La sonde complète coûte ~0,95 s sur 10 encodeurs (243 ms pour un NVENC qui répond, ~35 ms pour un refus) | Elle tourne sur un fil de démarrage ; elle n'a rien à faire sur le fil de l'interface. |
+| Sous environ 2,24 Gio de mémoire vidéo libre, `hevc_nvenc` refuse une trame 5120x2880 10 bits par `CreateInputBuffer failed: out of memory (10)`. Mesuré le 2026-12-14 sur une RTX 4070 (12 Gio) : décodage CUDA + `hevc_nvenc` 35 i/s pour 2 239 Mio de VRAM, décodage CPU + `hevc_nvenc` 28 i/s pour 1 347 Mio, tout CPU (`libx265`, 16 fils) 3,5 i/s | Un refus de ce genre n'est pas un verdict : `is_memory_refusal` le reconnaît, il n'entre pas dans le `ProbeCache` et l'encodeur reste dans la carte de capacités (DEC-76). Sans cela, une carte momentanément pleine condamnait l'encodage matériel pour toute la session — facteur 10. |
+| Forcer `-surfaces 32` à NVENC coûte 700 Mio de VRAM de plus et 6 % de débit | L'automatique de ffmpeg est déjà sobre. Mesuré le 2026-12-14 : ce n'est pas la réponse à une pénurie de mémoire vidéo (DEC-76). |
+| Un encodage NVENC laisse `utilization.gpu` bas : c'est `utilization.encoder` que lit `nvidia-smi` pour la puce d'encodage | Une carte « peu utilisée » pendant une conversion matérielle n'est pas un signe de repli. Le signe, c'est la ligne *Hardware* de la fenêtre (L-125). |
 | Un pilote Intel VAAPI sans firmware HuC répond `Driver does not support any RC mode compatible with selected options (supported modes: CQP).` (chaque mode est précédé d'une espace : un pilote à plusieurs modes écrit `supported modes: CQP CBR VBR)`, ce qui ne déclenche pas la seconde question) à tout `-b:v`. Mesuré le 2026-10-19 (FFmpeg embarqué, Tiger Lake, `/dev/dri/renderD128`) : `-rc_mode CQP -qp 23` (`h264_vaapi`) et `-qp 25` (`hevc_vaapi`), avec `-vf format=nv12,hwupload`, produisent un MP4 valide | Le Rust (DEC-48) utilise ce pilote en qualité constante : mode porté par `RateControl`, sonde et conversion identiques. Go (retiré) le refusait. QSV n'est pas concerné : son échec est le firmware. |
 
 Les sondes s'exécutent **en série**. Les encodeurs matériels ont un nombre limité de sessions

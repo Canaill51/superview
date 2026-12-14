@@ -24,6 +24,8 @@ struct TestUi<'a> {
     on_progress: Option<Box<dyn Fn(f64) + 'a>>,
     progress: Cell<usize>,
     detail: Cell<usize>,
+    /// What the pipeline announced about the path it will take (DEC-76).
+    hardware: RefCell<Vec<(String, bool)>>,
 }
 
 impl<'a> TestUi<'a> {
@@ -36,6 +38,7 @@ impl<'a> TestUi<'a> {
             on_progress: None,
             progress: Cell::new(0),
             detail: Cell::new(0),
+            hardware: RefCell::default(),
         }
     }
 
@@ -73,6 +76,12 @@ impl PipelineUi for TestUi<'_> {
     fn show_progress_detail(&self, _percent: f64, _remaining: Duration) {
         self.events.borrow_mut().push("detail".into());
         self.detail.set(self.detail.get() + 1);
+    }
+    fn show_hardware_path(&self, line: &str, stepped_back: bool) {
+        self.events.borrow_mut().push("hardware".into());
+        self.hardware
+            .borrow_mut()
+            .push((line.to_string(), stepped_back));
     }
 }
 
@@ -592,6 +601,9 @@ fn the_steps_come_in_v0_2_9s_order() {
             "get_bitrate",
             "free:output",
             "get_squeeze",
+            // Not a step of v0.2.9: the path is announced to the window as soon as the
+            // encoder is settled and before anything else is spent on it (DEC-76).
+            "hardware",
             "free:tmp",
             "memory:0",
         ],
@@ -1153,6 +1165,55 @@ fn the_memory_guard_is_wired_early_and_prices_the_threads() {
     memory_wiring(tools.resolver(), &cpu_caps(), &Rig::new().input);
     // Refused before any ffmpeg ran, then the 4-thread conversion ran once.
     assert_eq!(tools.ffmpeg_calls().len(), 1);
+}
+
+// Wanted improvement (3) of the 2026-12-14 finding: the conversion says on screen which path
+// it takes, instead of leaving a step back in a WARN line of the log (DEC-76). Counter-proof:
+// drop the `show_hardware_path` call in `pipeline.rs` and the recorded announcement is empty.
+#[cfg(unix)]
+#[test]
+fn the_conversion_announces_the_path_it_really_takes() {
+    let _guard = spawn_lock();
+    // The probe (its argv carries `nullsrc`) answers with a device out of memory; the
+    // conversion itself succeeds, on the CPU encoder the probe stepped back to.
+    let ffmpeg = "case \"$*\" in *nullsrc*) \
+        echo 'CreateInputBuffer failed: out of memory (10)' 1>&2; exit 1;; esac\n\
+        echo out_time_ms=1000000; echo progress=end; exit 0";
+    let tools = fake(act::PROBE_OK, ffmpeg);
+    let rig = Rig::new();
+    let scn = rig.scenario(tools.resolver(), caps("libx265,hevc_nvenc,aac", "cuda"));
+    let ui = TestUi::quiet("hevc_nvenc", 2_000_000);
+
+    let outcome = scn.run(&ui).expect("the CPU encoder took over");
+
+    assert_eq!(outcome.encoder, "libx265");
+    let announced = ui.hardware.borrow().clone();
+    assert_eq!(announced.len(), 1, "announced once: {announced:?}");
+    let (line, stepped_back) = &announced[0];
+    assert!(stepped_back, "the window must mark it: {line}");
+    assert!(line.contains("libx265"), "{line}");
+    assert!(
+        line.contains("hevc_nvenc cannot encode") && line.contains("out of memory"),
+        "ffmpeg's own words must reach the window: {line}"
+    );
+}
+
+// And nothing is marked when the planned path is the one that runs.
+#[cfg(unix)]
+#[test]
+fn an_unremarkable_path_is_announced_without_a_mark() {
+    let _guard = spawn_lock();
+    let tools = fake(act::PROBE_OK, act::OK);
+    let rig = Rig::new();
+    let scn = rig.scenario(tools.resolver(), cpu_caps());
+    let ui = TestUi::quiet("libx264", 2_000_000);
+
+    scn.run(&ui).expect("the conversion ran");
+
+    let announced = ui.hardware.borrow().clone();
+    assert_eq!(announced.len(), 1, "{announced:?}");
+    assert!(!announced[0].1, "nothing refused anything: {announced:?}");
+    assert!(announced[0].0.contains("libx264"), "{announced:?}");
 }
 
 // ---- the real ffmpeg ----

@@ -368,6 +368,14 @@ choisi, et Superview recule sur le processeur avant de démarrer si la réponse 
 non. La fenêtre dit quel encodeur va réellement tourner, et pourquoi, avant même
 que vous appuyiez sur *Start transformation*.
 
+Une carte qui fonctionne peut malgré tout être pleine au moment où on l'interroge.
+L'encodeur répond alors `out of memory`, et la conversion tourne sur le
+processeur : mesuré sur une RTX 4070, un clip 4K en 4:3 passe de 35 à 3,5 images
+par seconde, un facteur dix. La ligne **Hardware** passe en ambre et nomme
+l'encodeur qui a refusé : une conversion lente n'est jamais un mystère. Et le
+refus n'est pas mémorisé — fermez ce qui remplissait la carte et la question
+suivante reçoit une réponse fraîche, sans redémarrer Superview.
+
 **Les versions publiées embarquent leur propre FFmpeg**, et Superview le
 préfère à celui qui est installé sur la machine. L'exigence de pilote de NVENC
 est figée à la compilation de FFmpeg : deux versions se réclamant toutes deux de

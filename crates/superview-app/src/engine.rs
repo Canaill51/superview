@@ -15,6 +15,7 @@ use superview_core::config::Config;
 use superview_core::disk::free_disk_gb;
 use superview_core::encode::run::StopControl;
 use superview_core::error::Error;
+use superview_core::hardware::HardwareLine;
 use superview_core::health::{check_health, get_health_report, log_health};
 use superview_core::pipeline::{EncodeOutcome, PipelineServices, PipelineUi, perform_encoding};
 use superview_core::probe::{EncoderProbeReport, Prober};
@@ -115,7 +116,7 @@ impl Engine for SystemEngine {
         extract_thumbnail(self.resolver, &video.file, thumbnail_time(length), cancel)
     }
 
-    fn verify_hardware(&self, request: &VerificationRequest, cancel: &AtomicBool) -> String {
+    fn verify_hardware(&self, request: &VerificationRequest, cancel: &AtomicBool) -> HardwareLine {
         self.prober.describe_verified_hardware_plan(
             &request.ffmpeg,
             Some(&request.video),

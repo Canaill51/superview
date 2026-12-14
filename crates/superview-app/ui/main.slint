@@ -204,6 +204,8 @@ export component MainWindow inherits Window {
     in property <string> status: "Status: Ready";
     in property <string> results: "Results: no completed run yet";
     in property <string> hardware: "Hardware: waiting for input video";
+    // The hardware line describes a step back from the planned hardware encoder (DEC-76).
+    in property <bool> hardware-warning: false;
     in property <string> input-name: "No file selected";
     // "h264 · 1440×1080 · 2m15s", empty before a file is chosen.
     in property <string> input-specs;
@@ -499,7 +501,9 @@ export component MainWindow inherits Window {
                     // At most two lines (a refusal from the probe can be long; the Diagnostic has it whole).
                     Text {
                         text: root.hardware;
-                        color: Theme.text-muted;
+                        // Amber, and no longer muted, when the GPU stepped aside: this is the
+                        // line that explains a conversion ten times slower (DEC-76).
+                        color: root.hardware-warning ? Theme.warning : Theme.text-muted;
                         font-size: 12px;
                         wrap: word-wrap;
                         overflow: elide;
