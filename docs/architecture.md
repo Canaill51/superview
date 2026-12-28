@@ -93,7 +93,7 @@ dossier temporaire.
 | Service / lib | Pourquoi | Doc locale |
 |---------------|----------|------------|
 | FFmpeg / ffprobe | l'encodage ; livré dans l'installateur et l'AppImage, **épinglé** par plancher pilote NVENC | `RELEASING.md`, `docs/hardware-support.md` |
-| Slint 1.18 (rendu logiciel, backend winit) | la fenêtre ; sans OpenGL ni Qt. winit charge `libxkbcommon-x11` à l'exécution (embarquée dans l'AppImage) | `docs/environnement.md`, DEC-43, DEC-47 |
+| Slint 1.19 (rendu logiciel, backend winit) | la fenêtre ; sans OpenGL ni Qt. winit charge `libxkbcommon-x11` à l'exécution (embarquée dans l'AppImage) | `docs/environnement.md`, DEC-43, DEC-47 |
 | rfd (portail xdg, sans GTK) | sélecteurs de fichiers ; charge `libdbus` à l'exécution | DEC-43 |
 | `serde-saphyr`, `serde_json` | YAML de configuration ; préférences et fixtures | DEC-43 |
 | `fs4`, `tempfile`, `signal-hook` / `ctrlc`, `thiserror`, `log` | espace disque, dossier de session, signaux, erreurs, journal | — |

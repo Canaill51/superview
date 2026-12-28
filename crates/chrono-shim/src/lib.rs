@@ -152,7 +152,7 @@ impl LocalNow {
 
 #[cfg(test)]
 mod tests {
-    //! The bodies below are i-slint-core 1.18.1's `date_time.rs`; the expected values were read
+    //! The bodies below are i-slint-core 1.18.1's `date_time.rs` (the same in 1.19.1); the expected values were read
     //! from chrono 0.4.45 running those same bodies.
     use super::*;
 

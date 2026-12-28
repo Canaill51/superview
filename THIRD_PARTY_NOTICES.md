@@ -171,7 +171,7 @@ The main ones:
 
 | Crate | Role | Licence |
 | --- | --- | --- |
-| `slint` 1.18.1 (and its `i-slint-*` crates) | the window | GPL-3.0-only (one of the three licences Slint offers; Superview is GPLv3 and uses it under that one) |
+| `slint` 1.19.1 (and its `i-slint-*` crates) | the window | GPL-3.0-only (one of the three licences Slint offers; Superview is GPLv3 and uses it under that one) |
 | `winit` 0.30 | window system access (X11, Wayland, Windows) | Apache-2.0 |
 | `softbuffer` 0.4 | software rendering to the window | MIT OR Apache-2.0 |
 | `rfd` 0.17 (with `zbus` 5) | file pickers (desktop portal) | MIT |
