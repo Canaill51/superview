@@ -39,6 +39,17 @@
 | **PR** | deps/owned-ttf-parser |
 | **Vérification** | `cargo deny check advisories bans licenses sources` vert, `scripts/check.sh` vert avec `SUPERVIEW_REQUIRE_FFMPEG=1` ; `cargo audit` n'est pas installé sur ce poste, c'est le job *Rust coverage and audit* de la PR qui le dit, puis #216 devenue sans objet |
 
+### [2026-12-28] `zbus` 5.19.1, `field-offset` retirée, `rustix` 1.1.7 : l'audit hebdomadaire rougissait `master` et #223
+
+| | |
+| --- | --- |
+| **Constat** | l'audit du 2026-12-28 (run 52308898848) échoue sur `cargo audit`, et avec lui #223 (Dependabot : `thiserror`), qui n'y touche pas. `cargo deny`, placé après, n'a pas tourné : il aurait échoué aussi, sur une autre crate |
+| **Cause** | `cargo audit` : RUSTSEC-2026-0724 (2026-12-26, gravité 5,5) dans `zbus` 5.19.0, tirée par `i-slint-backend-winit` sous Linux. `cargo deny` : `field-offset` 0.3.6 retirée de crates.io, tirée par Slint (`const-field-offset`). En plus, sans bloquer : RUSTSEC-2026-0486 (*unsound*) dans `rustix` 1.1.5, corrigé en 1.1.6 |
+| **Fichiers** | `Cargo.lock` seul pour les versions : `zbus` et `zbus_macros` 5.19.1, `field-offset` 0.3.8, `rustix` 1.1.7, `libc` 0.2.192 ; `deny.toml` (commentaire) ; `docs/corrections.md` |
+| **PR** | fix/audit-zbus-field-offset |
+| **Crates non maintenues** | les sept avis restants (`bincode`, `paste`, `pin-utils`, `ttf-parser`, `zbus_names`, `zvariant`, `zvariant_derive`) n'ont pas de version corrigée à prendre ; ils sont tirés par Slint, sauf `paste` (fork `ofx`), et Slint 1.19.1, essayé, les garde tous |
+| **Vérification** | `cargo audit` 0.22.2 et `cargo deny` 0.20.2, les versions de la CI : rouges avant, verts après ; format, clippy et tests de tout le workspace verts sous Windows (ffmpeg, CUDA et OpenCL exigés). `zbus` et `rustix` ne servent que sous Linux : c'est la CI de la PR qui les compile |
+
 ### [2026-12-07] `serde_json` 1.0.157, `pin-project-lite` et `sha2` retirées : l'audit rougissait `master` et #212
 
 | | |
